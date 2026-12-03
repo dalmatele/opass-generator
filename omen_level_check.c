@@ -2,8 +2,8 @@
  * omen_level_check.c  (v7)
  *
  * Mo hinh sinh mat khau cua pcfg-go (theo mo ta):
- *   1. IP = token dau tien, khop pw[0..N-1], tra trong IP.level.
- *   2. pos = 1. Tai moi pos, lay pw[pos..pos+N-1], tra trong CP.level.
+ *   1. IP = prefix pw[0..N-2], dai N-1 ky tu, tra trong IP.level.
+ *   2. pos = 0, 1, ... ; lay pw[pos..pos+N-1], tra trong CP.level.
  *      - Neu khop: cong weight, pos += 1.
  *      - Neu KHONG khop: DUNG -> mat khau khong sinh duoc.
  *   3. Dung khi pos + N == len  -> thanh cong (phu khop chinh xac).
@@ -238,7 +238,7 @@ static int read_ngram(const char *path) {
                 char *v = trim(eq + 1), *endptr;
                 long n = strtol(v, &endptr, 10);
                 while (*endptr && isspace((unsigned char)*endptr)) endptr++;
-                if (endptr != v && *endptr == '\0' && n > 0 && n <= 64)
+                if (endptr != v && *endptr == '\0' && n >= 2 && n <= 64)
                     ngram = (int)n;
             }
         }
@@ -259,8 +259,8 @@ typedef struct {
 
 /*
  * Tra cuu theo mo hinh:
- *   - IP = pw[0..N-1], tra IP.level.
- *   - pos = 1, 2, ... ; CP = pw[pos..pos+N-1], tra CP.level.
+ *   - IP = pw[0..N-2] (N-1 ky tu), tra IP.level.
+ *   - pos = 0, 1, ... ; CP = pw[pos..pos+N-1], tra CP.level.
  *   - Moi buoc phai khop; neu khong -> that bai.
  *   - Dung khi pos + N == len -> thanh cong.
  *   - Neu pos + N > len  -> token cuoi vuot qua cuoi.
@@ -275,23 +275,25 @@ static int lookup_sliding(const TokenMap *map_ip, const TokenMap *map_cp,
                           unsigned long long *out_level,
                           Step *steps, size_t max_steps, size_t *out_nsteps) {
     size_t n = (size_t)ngram;
+    size_t ip_len = n - 1;
     size_t pos;
     unsigned long long total = 0, w;
     size_t ns = 0;
 
-    if (len < n) {
-        fprintf(stderr, "Password ngan hon ngram (%zu < %d)\n", len, ngram);
+    if (len < ip_len) {
+        fprintf(stderr, "Password ngan hon IP prefix (%zu < %zu)\n",
+                len, ip_len);
         return 0;
     }
-    if (len == n) {
+    if (len == ip_len) {
         /* Chi co IP, khong co CP — hop le neu IP khop. */
-        if (!map_get(map_ip, pw, n, &w)) {
-            printf("  IP '%.*s': NOT FOUND\n", (int)n, pw);
+        if (!map_get(map_ip, pw, ip_len, &w)) {
+            printf("  IP '%.*s': NOT FOUND\n", (int)ip_len, pw);
             return 0;
         }
         total = w;
         if (steps && ns < max_steps) {
-            steps[ns].pos = 0; steps[ns].token = pw; steps[ns].len = n;
+            steps[ns].pos = 0; steps[ns].token = pw; steps[ns].len = ip_len;
             steps[ns].weight = w; steps[ns].is_ip = 1; ns++;
         }
         *out_level = total;
@@ -300,20 +302,20 @@ static int lookup_sliding(const TokenMap *map_ip, const TokenMap *map_cp,
     }
 
     /* Buoc 1: IP */
-    if (!map_get(map_ip, pw, n, &w)) {
+    if (!map_get(map_ip, pw, ip_len, &w)) {
         printf("  IP '%.*s': NOT FOUND in IP.level -> that bai\n",
-               (int)n, pw);
+               (int)ip_len, pw);
         return 0;
     }
     total = w;
     if (steps && ns < max_steps) {
-        steps[ns].pos = 0; steps[ns].token = pw; steps[ns].len = n;
+        steps[ns].pos = 0; steps[ns].token = pw; steps[ns].len = ip_len;
         steps[ns].weight = w; steps[ns].is_ip = 1; ns++;
     }
-    printf("  IP '%.*s': weight %llu\n", (int)n, pw, w);
+    printf("  IP '%.*s': weight %llu\n", (int)ip_len, pw, w);
 
     /* Buoc 2: CP truot */
-    for (pos = 1; pos + n <= len; pos++) {
+    for (pos = 0; pos + n <= len; pos++) {
         const char *block = pw + pos;
 
         if (!map_get(map_cp, block, n, &w)) {
@@ -338,19 +340,7 @@ static int lookup_sliding(const TokenMap *map_ip, const TokenMap *map_cp,
         }
     }
 
-    /* Neu thoat vong lap ma chua thanh cong:
-     * pos + n > len tai buoc cuoi -> token cuoi vuot qua cuoi.
-     * Vi du len=10, n=4: cac pos = 1..6, pos=6 -> 6+4=10 == len -> da
-     * thanh cong o tren. Neu len khong thoa (vi du len=11, n=4):
-     * pos chay 1..7, pos=7 -> 7+4=11 == len -> thanh cong.
-     * Truong hop that bai: khong co pos nao thoa pos+n==len, tuc
-     * len khong the bieu dien duoi dang 1 + k*1 + n voi k>=0, hay
-     * noi cach khac: luon co pos+n==len khi len>=n+1 va len<=...?
-     * Thuc te: pos chay tu 1 den len-n. Neu len-n >= 1 thi luon co
-     * pos = len-n thoa pos+n == len. Nen vong lap LUON dat pos=len-n
-     * neu khong bi dung boi NOT FOUND. Vay chi that bai khi gap
-     * NOT FOUND. Doan duoi day chi de phong.
-     */
+    /* Vong lap ket thuc thanh cong tai CP cuoi cung neu cac CP deu khop. */
     fprintf(stderr, "ERROR: khong ro ly do that bai (logic bug)\n");
     return 0;
 }
@@ -392,7 +382,8 @@ int main(int argc, char **argv) {
             config_path);
         return 2;
     }
-    printf("ngram = %d -> moi token dai dung %d ky tu\n", ngram, ngram);
+    printf("ngram = %d -> IP dai %d ky tu, CP dai %d ky tu\n",
+           ngram, ngram - 1, ngram);
 
     if (password) {
         TokenMap *map_ip = map_create(1 << 20);
@@ -403,12 +394,12 @@ int main(int argc, char **argv) {
 
         if (!map_ip || !map_cp) { perror("map_create"); return 1; }
 
-        if (!load_level_file(ip_path, map_ip, (size_t)ngram, &st)) {
+        if (!load_level_file(ip_path, map_ip, (size_t)ngram - 1, &st)) {
             map_free(map_ip); map_free(map_cp); return 1;
         }
         printf("loaded %s: %lu token dung %d ky tu, %lu sai do dai (bo qua), "
                "%lu thieu weight, %lu malformed\n",
-               ip_path, st.valid, ngram, st.wrong_len, st.no_weight, st.malformed);
+               ip_path, st.valid, ngram - 1, st.wrong_len, st.no_weight, st.malformed);
 
         if (!load_level_file(cp_path, map_cp, (size_t)ngram, &st)) {
             map_free(map_ip); map_free(map_cp); return 1;

@@ -71,9 +71,9 @@ Xóa binary đã build:
 make clean
 ```
 
-## Kiểm tra model
+## Kiểm tra model và xem level của password
 
-Kiểm tra cấu trúc và số record bằng generator:
+Kiểm tra các file model theo cách generator đọc:
 
 ```sh
 ./omen-generator \
@@ -83,18 +83,24 @@ Kiểm tra cấu trúc và số record bằng generator:
   --check
 ```
 
-Hoặc dùng checker độc lập:
+Checker độc lập có thể kiểm tra password có khớp model không và in tổng level
+(weight của IP cộng các weight CP khớp):
 
 ```sh
 ./omen-level-check \
   --ip data/IP.level \
   --cp data/CP.level \
-  --config data/config.txt
+  --config data/config.txt \
+  --password "Helloworld"
 ```
 
-Checker là công cụ kiểm tra riêng; nếu model có ký tự đặc biệt như dấu cách
-trong token, dùng `omen-generator --check` để xác nhận model mà generator sẽ
-đọc được.
+Với `ngram = N`, checker tra `N - 1` ký tự đầu trong `IP.level`, sau đó tra
+từng cửa sổ chồng lấp dài `N` ký tự trong `CP.level`, mỗi lần trượt một ký tự.
+Password chỉ thành công nếu tất cả lượt tra đều khớp. Nếu không truyền
+`--password`, checker chỉ xác thực giá trị `ngram` trong config; dùng
+`omen-generator --check` để kiểm tra các file model. Nếu token trong model có
+dấu cách, hãy dùng lệnh kiểm tra của generator để xác nhận đúng định dạng
+generator đọc.
 
 ## Chạy generator
 

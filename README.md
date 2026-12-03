@@ -75,9 +75,9 @@ Remove built executables:
 make clean
 ```
 
-## Validate the model
+## Validate the model and inspect a password level
 
-Validate the model as parsed by the generator:
+Validate the model files as parsed by the generator:
 
 ```sh
 ./omen-generator \
@@ -87,18 +87,24 @@ Validate the model as parsed by the generator:
   --check
 ```
 
-The standalone checker is also available:
+The standalone checker can inspect whether a password matches the model and
+report its total level (the IP weight plus the matching CP weights):
 
 ```sh
 ./omen-level-check \
   --ip data/IP.level \
   --cp data/CP.level \
-  --config data/config.txt
+  --config data/config.txt \
+  --password "Helloworld"
 ```
 
-The checker is a separate utility. For models with special characters such as
-spaces in tokens, use `omen-generator --check` to validate the format consumed
-by the generator.
+For an `ngram` value of `N`, the checker looks up the first `N - 1` characters
+in `IP.level`, then looks up each overlapping `N`-character window in
+`CP.level`, advancing one character at a time. Every lookup must match for the
+password to succeed. Without `--password`, the checker only validates the
+`ngram` setting in the configuration; use `omen-generator --check` to validate
+the model files. For model tokens containing spaces, use the generator check,
+which validates the format consumed by the generator.
 
 ## Generate candidates
 
