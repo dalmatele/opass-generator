@@ -71,9 +71,9 @@ Xóa binary đã build:
 make clean
 ```
 
-## Kiểm tra model
+## Kiểm tra model và xem level của password
 
-Kiểm tra cấu trúc và số record bằng generator:
+Kiểm tra các file model theo cách generator đọc:
 
 ```sh
 ./omen-generator \
@@ -83,18 +83,24 @@ Kiểm tra cấu trúc và số record bằng generator:
   --check
 ```
 
-Hoặc dùng checker độc lập:
+Checker độc lập có thể kiểm tra password có khớp model không và in tổng level
+(weight của IP cộng các weight CP khớp):
 
 ```sh
 ./omen-level-check \
   --ip data/IP.level \
   --cp data/CP.level \
-  --config data/config.txt
+  --config data/config.txt \
+  --password "Helloworld"
 ```
 
-Checker là công cụ kiểm tra riêng; nếu model có ký tự đặc biệt như dấu cách
-trong token, dùng `omen-generator --check` để xác nhận model mà generator sẽ
-đọc được.
+Với `ngram = N`, checker tra `N - 1` ký tự đầu trong `IP.level`, sau đó tra
+từng cửa sổ chồng lấp dài `N` ký tự trong `CP.level`, mỗi lần trượt một ký tự.
+Password chỉ thành công nếu tất cả lượt tra đều khớp. Nếu không truyền
+`--password`, checker chỉ xác thực giá trị `ngram` trong config; dùng
+`omen-generator --check` để kiểm tra các file model. Nếu token trong model có
+dấu cách, hãy dùng lệnh kiểm tra của generator để xác nhận đúng định dạng
+generator đọc.
 
 ## Chạy generator
 
@@ -116,6 +122,10 @@ Các tuỳ chọn:
   `ngram - 1`; giá trị thấp hơn prefix tối thiểu này được nâng lên.
 - `--max-len N`: độ dài tối đa. Nếu không chỉ định, generator tiếp tục tăng
   độ dài cho đến khi bị dừng.
+- `--minlevel N` (`--min-level N`): tổng OMEN level tối thiểu, bao gồm cả
+  mức được chỉ định. Nếu bỏ qua, không áp dụng giới hạn dưới bổ sung.
+- `--maxlevel N` (`--max-level N`): tổng OMEN level tối đa, bao gồm cả
+  mức được chỉ định. Nếu bỏ qua, không áp dụng giới hạn trên.
 - `--session FILE`: đường dẫn checkpoint; mặc định là `omen.session`.
 - `--no-session`: tắt checkpoint.
 - `--check`: chỉ kiểm tra model, không sinh candidate.
@@ -143,6 +153,20 @@ hashcat -m <hash-mode> -a 0 hashes.txt
 Thay `<hash-mode>` bằng mode phù hợp với định dạng hash của bạn. Tránh ghi
 candidate ra file nếu không cần thiết; pipe giúp không lưu toàn bộ wordlist
 trên đĩa.
+
+### Khuyến nghị shell trên Windows
+
+Khi truyền luồng candidate lớn trên Windows, nên dùng `cmd.exe` hoặc terminal
+MSYS2. Windows PowerShell có thể dùng nhiều RAM với pipeline giữa các chương
+trình native. Chạy ví dụ sau trong `cmd.exe`, tại thư mục dự án:
+
+```cmd
+omen-generator.exe --ip data\IP.level --cp data\CP.level --config data\config.txt --min-len 13 --max-len 13 | D:\path\to\hashcat.exe -a 0 -m 32500 hash.txt
+```
+
+Điều chỉnh đường dẫn Hashcat và hash mode cho phù hợp. Đặt `--max-len` để
+giới hạn độ dài cần sinh; nếu bỏ tùy chọn này, generator sẽ tiếp tục tăng độ
+dài.
 
 ## Session và restore
 
