@@ -128,6 +128,7 @@ Các tuỳ chọn:
   mức được chỉ định. Nếu bỏ qua, không áp dụng giới hạn trên.
 - `--session FILE`: đường dẫn checkpoint; mặc định là `omen.session`.
 - `--no-session`: tắt checkpoint.
+- `--force`: bỏ qua fingerprint của các file đầu vào khi resume; cần dùng cùng `--resume`.
 - `--check`: chỉ kiểm tra model, không sinh candidate.
 - `--help`: in trợ giúp.
 
@@ -190,11 +191,28 @@ khi thoát. Khi chạy lại, dùng đúng model, session và khoảng độ dà
   --resume
 ```
 
-Generator kiểm tra fingerprint của các file model và từ chối resume nếu model
-đã thay đổi. Các tuỳ chọn `--min-len`/`--max-len` phải khớp với checkpoint.
-Khi không dùng `--max-len`, giữ nguyên trạng thái không giới hạn đó lúc resume.
-Sau khi hoàn tất, session được đánh dấu hoàn thành và không thể resume tiếp;
-bỏ hoặc đổi tên session nếu muốn bắt đầu lượt mới.
+Mặc định, generator kiểm tra fingerprint của các file model và config, rồi từ
+chối resume nếu chúng đã thay đổi. `--force` chỉ bỏ qua bước so sánh
+fingerprint:
+
+```sh
+./omen-generator \
+  --ip data/IP.level \
+  --cp data/CP.level \
+  --config data/config.txt \
+  --min-len 8 \
+  --max-len 16 \
+  --session omen.session \
+  --resume \
+  --force
+```
+
+Chỉ dùng `--force` khi cố ý resume với file đầu vào đã thay đổi; việc này có
+thể khiến candidate bị bỏ sót hoặc được phát lại. Các kiểm tra checkpoint
+khác vẫn được áp dụng. Tuỳ chọn `--min-len`/`--max-len` phải khớp với
+checkpoint. Nếu trước đó không dùng `--max-len`, hãy giữ nguyên như vậy khi
+resume. Session đã hoàn tất không thể resume; bỏ hoặc đổi tên file để bắt đầu
+lượt mới.
 
 ### Resume khi dùng pipe với Hashcat
 

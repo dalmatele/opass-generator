@@ -133,6 +133,7 @@ Options:
   If omitted, there is no upper bound.
 - `--session FILE`: checkpoint path; defaults to `omen.session`.
 - `--no-session`: disable checkpointing.
+- `--force`: ignore input file fingerprints when resuming; requires `--resume`.
 - `--check`: validate the model without generating candidates.
 - `--help`: print usage information.
 
@@ -195,8 +196,25 @@ checkpoint before exit. Restart with the same model, session, and length range:
   --resume
 ```
 
-The generator verifies that model files match the saved fingerprints and
-refuses to resume if they changed. `--min-len` and `--max-len` must match the
+By default, the generator verifies that model and config files match the saved
+fingerprints and refuses to resume if they changed. `--force` skips only this
+fingerprint comparison:
+
+```sh
+./omen-generator \
+  --ip data/IP.level \
+  --cp data/CP.level \
+  --config data/config.txt \
+  --min-len 8 \
+  --max-len 16 \
+  --session omen.session \
+  --resume \
+  --force
+```
+
+Use `--force` only when intentionally resuming with changed input files; doing
+so can cause candidates to be skipped or emitted again. Other checkpoint
+validation still applies. `--min-len` and `--max-len` must match the
 checkpoint. If `--max-len` was omitted, keep it omitted when resuming. A
 completed session cannot be resumed; remove or rename it to start a new run.
 
