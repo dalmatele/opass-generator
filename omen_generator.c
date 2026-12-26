@@ -583,7 +583,7 @@ static int parse_unsigned_long_long(const char *text, int base,
     return 1;
 }
 
-static int read_session(Session *session, size_t ngram_min_len) {
+static int read_session(Session *session, size_t ngram_min_len, int force) {
     FILE *fp = fopen(session->path, "r");
     char line[256];
     unsigned int version;
@@ -663,9 +663,14 @@ static int read_session(Session *session, size_t ngram_min_len) {
     }
     if (ip_hash != session->ip_hash || cp_hash != session->cp_hash ||
         config_hash != session->config_hash) {
-        fprintf(stderr,
-                "ERROR: session model does not match the current input files\n");
-        return 0;
+        if (force) {
+            fprintf(stderr,
+                    "WARNING: --force is ignoring session file fingerprint mismatches\n");
+        } else {
+            fprintf(stderr,
+                    "ERROR: session model does not match the current input files\n");
+            return 0;
+        }
     }
     if (min_len != session->min_len || max_len != session->max_len) {
         fprintf(stderr,
@@ -934,6 +939,7 @@ static void usage(const char *program) {
         "  --maxlevel N     Maximum total OMEN level (default: unlimited)\n"
         "  --session FILE   Checkpoint file (default: %s)\n"
         "  --resume         Resume from the saved checkpoint\n"
+        "  --force          Ignore input file fingerprints when resuming\n"
         "  --no-session     Disable checkpointing\n"
         "  --check          Validate the model without generating candidates\n"
         "  --help           Show this help\n"
@@ -962,6 +968,7 @@ int main(int argc, char **argv) {
     int check_only = 0;
     int no_session = 0;
     int resume = 0;
+    int force = 0;
     int i;
     int result = 1;
     FileData config_file = {0};
@@ -1016,6 +1023,8 @@ int main(int argc, char **argv) {
             session_path = argv[++i];
         else if (strcmp(argv[i], "--resume") == 0)
             resume = 1;
+        else if (strcmp(argv[i], "--force") == 0)
+            force = 1;
         else if (strcmp(argv[i], "--no-session") == 0)
             no_session = 1;
         else if (strcmp(argv[i], "--check") == 0)
@@ -1034,6 +1043,10 @@ int main(int argc, char **argv) {
          requested_min_level > requested_max_level) ||
         (resume && no_session) || (check_only && resume)) {
         usage(argv[0]);
+        return 2;
+    }
+    if (force && !resume) {
+        fprintf(stderr, "ERROR: --force requires --resume\n");
         return 2;
     }
 
@@ -1075,7 +1088,7 @@ int main(int argc, char **argv) {
         goto cleanup;
     }
     if (resume) {
-        if (!read_session(&session, root_chars)) goto cleanup;
+        if (!read_session(&session, root_chars, force)) goto cleanup;
         {
             size_t level_min, level_max;
             if (!level_bounds(&ip, &cp, session.start_len, root_chars,
